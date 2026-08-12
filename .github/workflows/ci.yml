@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate (root module)
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: terraform validate (examples/basic)
+        working-directory: examples/basic
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+
+      - name: tflint (root module)
+        run: |
+          tflint --init
+          tflint
+
+      - name: tflint (examples/basic)
+        working-directory: examples/basic
+        run: |
+          tflint --init
+          tflint
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: compile-check the Lambda handler
+        run: python -m py_compile src/auto_healer/handler.py

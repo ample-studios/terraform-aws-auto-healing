@@ -1,0 +1,11 @@
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!examples/**/*.tfvars
+crash.log
+.build/
+
+# Go / Terratest
+test/vendor/
