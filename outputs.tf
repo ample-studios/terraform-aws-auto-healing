@@ -42,3 +42,8 @@ output "log_group_name" {
   description = "CloudWatch Log Group name for the Lambda"
   value       = aws_cloudwatch_log_group.auto_healer.name
 }
+
+output "dlq_arn" {
+  description = "ARN of the dead-letter queue for failed healing invocations (empty if enable_lambda_dlq is false)"
+  value       = var.enable_lambda_dlq ? aws_sqs_queue.dlq[0].arn : ""
+}

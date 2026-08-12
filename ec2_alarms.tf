@@ -72,3 +72,43 @@ resource "aws_cloudwatch_metric_alarm" "ec2_system_status" {
 
   tags = merge(local.common_tags, { Name = "${var.name}-ec2-system-recovery-${each.value}" })
 }
+
+# --- Memory/disk (opt-in, requires the CloudWatch Agent) ---
+
+resource "aws_cloudwatch_metric_alarm" "ec2_high_memory" {
+  for_each = var.enable_ec2_memory_monitoring ? toset(var.ec2_instance_ids) : toset([])
+
+  alarm_name          = "${var.name}-ec2-memory-${each.value}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = var.ec2_cpu_evaluation_periods
+  metric_name         = "mem_used_percent"
+  namespace           = "CWAgent"
+  period              = var.ec2_cpu_period
+  statistic           = "Average"
+  threshold           = var.ec2_memory_threshold
+  alarm_description   = "Reboots ${each.value} via the auto-healing Lambda when memory stays above ${var.ec2_memory_threshold}%"
+  alarm_actions       = var.enable_auto_healing ? [aws_sns_topic.alerts.arn] : []
+
+  dimensions = merge({ InstanceId = each.value }, var.cwagent_extra_dimensions)
+
+  tags = merge(local.common_tags, { Name = "${var.name}-ec2-memory-${each.value}" })
+}
+
+resource "aws_cloudwatch_metric_alarm" "ec2_high_disk" {
+  for_each = var.enable_ec2_disk_monitoring ? toset(var.ec2_instance_ids) : toset([])
+
+  alarm_name          = "${var.name}-ec2-disk-${each.value}"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = var.ec2_cpu_evaluation_periods
+  metric_name         = "disk_used_percent"
+  namespace           = "CWAgent"
+  period              = var.ec2_cpu_period
+  statistic           = "Average"
+  threshold           = var.ec2_disk_threshold
+  alarm_description   = "Notifies ops when ${each.value} disk usage (${var.ec2_disk_mount_path}) stays above ${var.ec2_disk_threshold}% — not auto-healed, a reboot doesn't free disk space"
+  alarm_actions       = var.enable_auto_healing ? [aws_sns_topic.alerts.arn] : []
+
+  dimensions = merge({ InstanceId = each.value, path = var.ec2_disk_mount_path }, var.cwagent_extra_dimensions)
+
+  tags = merge(local.common_tags, { Name = "${var.name}-ec2-disk-${each.value}" })
+}

@@ -11,6 +11,13 @@ resource "aws_sns_topic_subscription" "lambda_healing" {
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "lambda"
   endpoint  = aws_lambda_function.auto_healer.arn
+
+  # Delivery failures (e.g. Lambda throttled at the moment SNS tries to
+  # invoke it) land here — distinct from aws_lambda_function_event_invoke_config
+  # in dlq.tf, which catches failures inside the invocation itself.
+  redrive_policy = var.enable_lambda_dlq ? jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.dlq[0].arn
+  }) : null
 }
 
 resource "aws_lambda_permission" "allow_sns" {

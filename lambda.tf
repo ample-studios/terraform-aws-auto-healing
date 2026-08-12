@@ -22,11 +22,21 @@ resource "aws_lambda_function" "auto_healer" {
   filename         = data.archive_file.auto_healer.output_path
   source_code_hash = data.archive_file.auto_healer.output_base64sha256
 
+  dynamic "tracing_config" {
+    for_each = var.enable_xray_tracing ? [1] : []
+    content {
+      mode = "Active"
+    }
+  }
+
   environment {
     variables = {
-      COOLDOWN_TABLE_NAME   = aws_dynamodb_table.cooldown.name
-      KILL_SWITCH_PARAMETER = aws_ssm_parameter.kill_switch.name
-      COOLDOWN_MINUTES      = tostring(var.cooldown_minutes)
+      COOLDOWN_TABLE_NAME             = aws_dynamodb_table.cooldown.name
+      KILL_SWITCH_PARAMETER           = aws_ssm_parameter.kill_switch.name
+      COOLDOWN_MINUTES                = tostring(var.cooldown_minutes)
+      MAX_HEALING_ATTEMPTS_PER_WINDOW = tostring(var.max_healing_attempts_per_window)
+      HEALING_WINDOW_HOURS            = tostring(var.healing_window_hours)
+      OPS_FAILURES_TOPIC_ARN          = aws_sns_topic.ops_failures.arn
     }
   }
 

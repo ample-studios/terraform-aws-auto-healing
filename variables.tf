@@ -82,6 +82,61 @@ variable "enable_ec2_system_recovery" {
   default     = true
 }
 
+# --- EC2 memory/disk monitoring (opt-in) ---
+# CPU and status checks alone miss the most common real-world failure mode —
+# a slow memory leak. Neither EC2 nor the default CloudWatch metrics expose
+# memory/disk usage without the CloudWatch Agent installed on the instance,
+# which this module doesn't manage — so these are opt-in and read from the
+# CWAgent custom namespace. A memory leak is something a reboot genuinely
+# fixes; low disk space isn't, so that one is notify-only (see rds_alarms.tf
+# for the same reasoning applied to RDS storage).
+
+variable "enable_ec2_memory_monitoring" {
+  description = "Alarm (and heal via reboot) on high memory usage, reported by the CloudWatch Agent's CWAgent/mem_used_percent metric. Requires the agent to already be installed and configured on the instance."
+  type        = bool
+  default     = false
+}
+
+variable "ec2_memory_threshold" {
+  description = "Memory utilization percentage that triggers a reboot"
+  type        = number
+  default     = 85
+
+  validation {
+    condition     = var.ec2_memory_threshold > 0 && var.ec2_memory_threshold <= 100
+    error_message = "ec2_memory_threshold must be between 1 and 100."
+  }
+}
+
+variable "enable_ec2_disk_monitoring" {
+  description = "Alarm (notify-only, no reboot — a reboot doesn't free disk space) on high disk usage, reported by the CloudWatch Agent's CWAgent/disk_used_percent metric."
+  type        = bool
+  default     = false
+}
+
+variable "ec2_disk_threshold" {
+  description = "Disk utilization percentage that triggers a notification"
+  type        = number
+  default     = 85
+
+  validation {
+    condition     = var.ec2_disk_threshold > 0 && var.ec2_disk_threshold <= 100
+    error_message = "ec2_disk_threshold must be between 1 and 100."
+  }
+}
+
+variable "ec2_disk_mount_path" {
+  description = "Mount path dimension for the disk usage metric, as reported by the CloudWatch Agent"
+  type        = string
+  default     = "/"
+}
+
+variable "cwagent_extra_dimensions" {
+  description = "Extra dimensions merged into every CWAgent metric lookup (memory/disk), e.g. { ImageId = \"ami-...\", InstanceType = \"t3.micro\" } if your CloudWatch Agent config includes them by default. Left empty, only InstanceId (and device/path for disk) are used."
+  type        = map(string)
+  default     = {}
+}
+
 # --- RDS healing ---
 
 variable "rds_connection_threshold" {
@@ -113,12 +168,41 @@ variable "rds_period" {
   default     = 300
 }
 
-# --- Cooldown ---
+variable "enable_rds_storage_monitoring" {
+  description = "Alarm (notify-only, no reboot) when RDS free storage drops below rds_free_storage_threshold_bytes. Uses the native FreeStorageSpace metric — no agent required."
+  type        = bool
+  default     = true
+}
+
+variable "rds_free_storage_threshold_bytes" {
+  description = "Free storage (bytes) below which to notify. Default 5 GiB."
+  type        = number
+  default     = 5368709120
+}
+
+# --- Cooldown and circuit breaker ---
 
 variable "cooldown_minutes" {
   description = "Minimum minutes between healing actions on the same resource, enforced via a DynamoDB conditional write (not in-memory state, which wouldn't survive across Lambda invocations)"
   type        = number
   default     = 15
+}
+
+variable "max_healing_attempts_per_window" {
+  description = "Circuit breaker: after this many healing actions on the same resource within healing_window_hours, stop auto-healing it and notify ops_failures instead. Prevents an infinite reboot loop on a resource with a real underlying problem a reboot can't fix."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.max_healing_attempts_per_window >= 1
+    error_message = "max_healing_attempts_per_window must be at least 1."
+  }
+}
+
+variable "healing_window_hours" {
+  description = "Rolling window (hours) the circuit breaker counts healing attempts over"
+  type        = number
+  default     = 24
 }
 
 # --- Lambda ---
@@ -141,6 +225,29 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "enable_xray_tracing" {
+  description = "Enable AWS X-Ray active tracing on the Lambda. At this function's realistic invocation volume this stays within the X-Ray free tier (100k traces/month) in almost every case."
+  type        = bool
+  default     = true
+}
+
+variable "enable_lambda_dlq" {
+  description = "Create an SQS dead-letter queue for healing invocations that fail even after Lambda's automatic retries, and for SNS delivery failures. Without this, a failed healing attempt is silently dropped instead of being preserved for investigation."
+  type        = bool
+  default     = true
+}
+
+variable "dlq_message_retention_days" {
+  description = "How long failed invocation payloads are retained in the DLQ"
+  type        = number
+  default     = 14
+
+  validation {
+    condition     = var.dlq_message_retention_days >= 1 && var.dlq_message_retention_days <= 14
+    error_message = "dlq_message_retention_days must be between 1 and 14 (SQS's own maximum)."
+  }
+}
+
 # --- Notifications ---
 
 variable "ops_alert_email" {
@@ -150,7 +257,13 @@ variable "ops_alert_email" {
 }
 
 variable "sns_kms_key_arn" {
-  description = "KMS key ARN encrypting the SNS topics. Leave null to use the AWS-managed alias/aws/sns key."
+  description = "KMS key ARN encrypting the SNS topics. Leave null to use the AWS-managed alias/aws/sns key (free; a customer-managed key costs ~$1/month plus per-request charges)."
+  type        = string
+  default     = null
+}
+
+variable "dynamodb_kms_key_arn" {
+  description = "KMS key ARN encrypting the cooldown table. Leave null to use DynamoDB's own AWS-owned key (free; a customer-managed key costs ~$1/month plus per-request charges)."
   type        = string
   default     = null
 }
