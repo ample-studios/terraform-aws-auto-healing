@@ -24,7 +24,7 @@ resource "aws_cloudwatch_dashboard" "this" {
           metrics = local.dashboard_metrics
           view    = "timeSeries"
           stacked = false
-          region  = data.aws_region.current.region
+          region  = data.aws_region.current.name
           title   = "Monitored Resource Utilization"
           period  = 300
         }
@@ -38,7 +38,7 @@ resource "aws_cloudwatch_dashboard" "this" {
 
         properties = {
           query  = "SOURCE '${aws_cloudwatch_log_group.auto_healer.name}'\n| fields @timestamp, @message\n| filter @message like /Healing action logged/\n| sort @timestamp desc\n| limit 20"
-          region = data.aws_region.current.region
+          region = data.aws_region.current.name
           title  = "Recent Healing Actions"
         }
       },
@@ -56,7 +56,7 @@ resource "aws_cloudwatch_dashboard" "this" {
           ]
           view    = "timeSeries"
           stacked = false
-          region  = data.aws_region.current.region
+          region  = data.aws_region.current.name
           title   = "Auto-Healer Lambda Health"
           period  = 300
         }

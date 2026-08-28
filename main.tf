@@ -14,12 +14,12 @@ locals {
 
   ec2_instance_arns = [
     for id in var.ec2_instance_ids :
-    "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:instance/${id}"
+    "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:instance/${id}"
   ]
 
   rds_instance_arns = [
     for id in var.rds_instance_ids :
-    "arn:${data.aws_partition.current.partition}:rds:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:db:${id}"
+    "arn:${data.aws_partition.current.partition}:rds:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:db:${id}"
   ]
 }
 

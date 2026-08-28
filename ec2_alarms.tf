@@ -64,7 +64,7 @@ resource "aws_cloudwatch_metric_alarm" "ec2_system_status" {
   statistic           = "Maximum"
   threshold           = 0
   alarm_description   = "Triggers AWS's native instance recovery for ${each.value} on system (hardware-level) status check failure"
-  alarm_actions       = ["arn:${data.aws_partition.current.partition}:automate:${data.aws_region.current.region}:ec2:recover"]
+  alarm_actions       = ["arn:${data.aws_partition.current.partition}:automate:${data.aws_region.current.name}:ec2:recover"]
 
   dimensions = {
     InstanceId = each.value
